@@ -1,0 +1,38 @@
+# Maintainer: Zaur <bairamau@proton.me>
+pkgname=mullvad-tray
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Ultra-lightweight Rust system tray frontend for Mullvad VPN on Linux (ksni + gRPC)'
+arch=('x86_64' 'aarch64')
+url='https://github.com/bairamau/mullvad-tray'
+license=('GPL-3.0-or-later')
+depends=('mullvad-vpn-daemon' 'dbus' 'glibc' 'libgcc')
+makedepends=('cargo' 'protobuf' 'git')
+optdepends=(
+  'wl-clipboard: copy exit IP to clipboard on Wayland'
+  'xclip: copy exit IP to clipboard on X11'
+  'xdg-utils: open authenticated Mullvad account page in browser'
+)
+source=("$pkgname::git+$url.git")
+sha256sums=('SKIP')
+
+prepare() {
+  cd "$pkgname"
+  cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+  cd "$pkgname"
+  cargo build --frozen --release
+}
+
+check() {
+  cd "$pkgname"
+  cargo test --frozen
+}
+
+package() {
+  cd "$pkgname"
+  make DESTDIR="$pkgdir" PREFIX=/usr install-files
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

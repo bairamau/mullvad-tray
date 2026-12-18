@@ -48,23 +48,24 @@ Measured live on Arch Linux / KDE Plasma 6 (Wayland) connected to `mullvad-daemo
 - Rust toolchain + `protobuf` (`protoc`) to build
 - A `StatusNotifierItem`-compatible tray (KDE Plasma, Waybar, GNOME with AppIndicator, etc.)
 
-### Build & install binary
+### One-command install (any Linux distro, no `sudo`)
+Builds the release binary, installs the binary, `systemd --user` service, desktop launcher, and icon into `~/.local` / `~/.config`, refreshes desktop caches, and enables + starts the tray:
 ```bash
-cargo build --release
-install -Dm755 target/release/mullvad-tray ~/.local/bin/mullvad-tray
+git clone https://github.com/bairamau/mullvad-tray.git
+cd mullvad-tray
+make install
 ```
 
-### Enable as a `systemd --user` service
+To uninstall cleanly (leaves `~/.config/mullvad-tray/config.toml` untouched):
 ```bash
-install -Dm644 contrib/mullvad-tray.service ~/.config/systemd/user/mullvad-tray.service
-systemctl --user daemon-reload
+make uninstall
+```
+
+### Arch Linux package (`PKGBUILD`)
+To install system-wide as a `pacman`-tracked package:
+```bash
+cd contrib && makepkg -si
 systemctl --user enable --now mullvad-tray.service
-```
-
-### Optional: desktop launcher (KDE / KRunner / App Menu)
-```bash
-install -Dm644 assets/icons/mullvad-tray.png ~/.local/share/icons/hicolor/256x256/apps/mullvad-tray.png
-install -Dm644 contrib/mullvad-tray.desktop ~/.local/share/applications/mullvad-tray.desktop
 ```
 
 ### Optional: remove the Electron GUI on Arch Linux
