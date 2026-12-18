@@ -14,6 +14,8 @@ pub struct Config {
     pub notify_state_changes: bool,
     /// Warn when remaining account time is at or below this many days.
     pub low_time_warning_days: i64,
+    /// Use monochrome (white) Mullvad tray icons instead of colored ones.
+    pub monochromatic_icon: bool,
     /// Show individual relay hostnames inside city submenus.
     pub show_individual_relays: bool,
     /// Pinned favorite locations shown at the top of the Location submenu.
@@ -53,6 +55,7 @@ impl Default for Config {
             notifications: true,
             notify_state_changes: false,
             low_time_warning_days: 7,
+            monochromatic_icon: false,
             show_individual_relays: true,
             favorites: Vec::new(),
             split_tunnel_apps: default_split_tunnel_apps(),

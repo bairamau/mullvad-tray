@@ -39,6 +39,7 @@ pub enum Command {
     ClearSplitTunnel,
     LaunchExcluded { command: String, args: Vec<String> },
     CopyToClipboard(String),
+    ExtendSubscription { activation_token: Option<String> },
     RefreshAccountData,
     Quit,
 }
@@ -378,6 +379,20 @@ pub async fn execute_command(
         Command::CopyToClipboard(text) => {
             copy_clipboard(&text).await;
         }
+        Command::ExtendSubscription { activation_token } => {
+            let url = match client.get_www_auth_token(()).await {
+                Ok(resp) => {
+                    let token = resp.into_inner();
+                    if token.is_empty() {
+                        "https://mullvad.net/account/".to_string()
+                    } else {
+                        format!("https://mullvad.net/account/?token={token}")
+                    }
+                }
+                Err(_) => "https://mullvad.net/account/".to_string(),
+            };
+            open_url(&url, activation_token.as_deref())?;
+        }
         Command::RefreshSplitTunnel | Command::RefreshAccountData | Command::Quit => {}
     }
     Ok(())
@@ -418,6 +433,20 @@ async fn copy_clipboard(text: &str) {
             return;
         }
     }
+}
+
+fn open_url(url: &str, activation_token: Option<&str>) -> Result<(), String> {
+    let mut cmd = tokio::process::Command::new("xdg-open");
+    cmd.arg(url)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    if let Some(token) = activation_token {
+        cmd.env("XDG_ACTIVATION_TOKEN", token);
+    }
+    cmd.spawn()
+        .map(|_| ())
+        .map_err(|e| format!("failed to open browser via xdg-open: {e}"))
 }
 
 fn err_str(status: tonic::Status) -> String {

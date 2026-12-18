@@ -23,6 +23,7 @@ tower = { version = "0.5.3", features = ["util"] }
 zbus = { version = "5.19.0", default-features = false, features = ["tokio"] }
 
 [build-dependencies]
+png = "0.18.1"
 tonic-prost-build = "0.14.11"
 
 [profile.release]

@@ -27,9 +27,9 @@ Measured live on Arch Linux / KDE Plasma 6 (Wayland) connected to `mullvad-daemo
 
 ## Features
 
-- **Dynamic HiDPI status icons** (anti-aliased 32×32 + 64×64 ARGB32 shield):
-  - Green = Connected · Amber = Connecting / Disconnecting · Red = Error / Lockdown / Leak · Grey = Disconnected / Offline
-- **Hover tooltip & status header:** City, country, relay hostname, exit IPv4/IPv6 (click to copy via `wl-copy`/`xclip`/`xsel`), active features, and **account days remaining + expiry date**.
+- **Official Mullvad Linux tray icons** (48×48 ARGB32, embedded at build time with zero runtime decoder overhead):
+  - Green lock = Connected · Green lock + red dot = Connecting / Blocked / Error · Red unlocked = Disconnected / Offline · Yellow badge = Low time / Update / Leak alert · Optional `monochromatic_icon = true` white set.
+- **Hover tooltip & status header:** City, country, relay hostname, exit IPv4/IPv6 (click to copy via `wl-copy`/`xclip`/`xsel`), active features, and **account days remaining + expiry date** (click to open Mullvad's auto-authenticated account extension page via `GetWwwAuthToken`).
 - **Left-click** opens the tray menu; **middle-click** toggles Connect / Disconnect.
 - **Location picker:** Mullvad custom lists, config favorites, recent locations, and full `Country → City → Relay` hierarchy (respecting your ownership filter, with `[Owned]` / `[Rented]` tags).
 - **Settings:**
@@ -86,5 +86,5 @@ Copy [`contrib/config.example.toml`](contrib/config.example.toml) to `~/.config/
 
 ## Compatibility & Attribution
 
-- Protobuf schema [`proto/management_interface.proto`](proto/management_interface.proto) is sourced from [`mullvad/mullvadvpn-app`](https://github.com/mullvad/mullvadvpn-app) (`2026.6`, GPL-3.0-or-later).
+- Protobuf schema [`proto/management_interface.proto`](proto/management_interface.proto) and Linux tray icons in [`assets/icons/`](assets/icons/) are sourced from [`mullvad/mullvadvpn-app`](https://github.com/mullvad/mullvadvpn-app) (`2026.6`, GPL-3.0-or-later).
 - Licensed under **GPL-3.0-or-later** (see [`LICENSE`](LICENSE)).

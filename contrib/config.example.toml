@@ -12,6 +12,9 @@ notify_state_changes = false
 # Warn when account has this many days or fewer remaining
 low_time_warning_days = 7
 
+# Use monochrome white Mullvad tray icons instead of colored ones
+monochromatic_icon = false
+
 # Show individual server hostnames inside City submenus
 show_individual_relays = true
 

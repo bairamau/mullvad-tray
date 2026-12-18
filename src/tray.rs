@@ -53,7 +53,16 @@ impl ksni::Tray for MullvadTray {
     }
 
     fn icon_pixmap(&self) -> Vec<Icon> {
-        icons_for(self.state.status_kind())
+        let kind = self.state.status_kind();
+        let low_time = self
+            .state
+            .days_left()
+            .is_some_and(|d| d <= self.config.low_time_warning_days);
+        let has_notification = matches!(kind, TrayStatusKind::Error)
+            || self.state.leak_warning.is_some()
+            || low_time
+            || self.state.suggested_upgrade.is_some();
+        icons_for(kind, self.config.monochromatic_icon, has_notification)
     }
 
     fn tool_tip(&self) -> ToolTip {
@@ -118,14 +127,27 @@ impl ksni::Tray for MullvadTray {
             );
         }
 
+        let acct_line = self
+            .state
+            .account_summary_line(self.config.low_time_warning_days);
+        let can_extend = self.state.daemon_connected && self.state.logged_in;
         items.push(
             StandardItem {
-                label: esc(
-                    &self
-                        .state
-                        .account_summary_line(self.config.low_time_warning_days),
-                ),
-                enabled: false,
+                label: esc(&if can_extend {
+                    format!("{acct_line}  [Extend…]")
+                } else {
+                    acct_line
+                }),
+                enabled: can_extend,
+                icon_name: if can_extend {
+                    "internet-web-browser".into()
+                } else {
+                    String::new()
+                },
+                activate: Box::new(|tray: &mut Self| {
+                    let activation_token = ksni::current_xdg_activation_token();
+                    tray.send(Command::ExtendSubscription { activation_token });
+                }),
                 ..Default::default()
             }
             .into(),
