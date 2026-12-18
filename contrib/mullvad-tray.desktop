@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Mullvad Tray
+GenericName=VPN System Tray
+Comment=Ultra-lightweight Rust system tray for Mullvad VPN
+Exec=systemctl --user start mullvad-tray.service
+Icon=mullvad-tray
+Terminal=false
+Categories=Network;Utility;
+Keywords=mullvad;vpn;wireguard;tray;
+StartupNotify=false

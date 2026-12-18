@@ -61,6 +61,12 @@ systemctl --user daemon-reload
 systemctl --user enable --now mullvad-tray.service
 ```
 
+### Optional: desktop launcher (KDE / KRunner / App Menu)
+```bash
+install -Dm644 assets/icons/lock-9.png ~/.local/share/icons/hicolor/48x48/apps/mullvad-tray.png
+install -Dm644 contrib/mullvad-tray.desktop ~/.local/share/applications/mullvad-tray.desktop
+```
+
 ### Optional: remove the Electron GUI on Arch Linux
 Because `mullvad-vpn-daemon` is installed as a dependency of `mullvad-vpn`, mark the daemon explicit first:
 ```bash
