@@ -63,7 +63,7 @@ systemctl --user enable --now mullvad-tray.service
 
 ### Optional: desktop launcher (KDE / KRunner / App Menu)
 ```bash
-install -Dm644 assets/icons/lock-9.png ~/.local/share/icons/hicolor/48x48/apps/mullvad-tray.png
+install -Dm644 assets/icons/mullvad-tray.png ~/.local/share/icons/hicolor/256x256/apps/mullvad-tray.png
 install -Dm644 contrib/mullvad-tray.desktop ~/.local/share/applications/mullvad-tray.desktop
 ```
 
