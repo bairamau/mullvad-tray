@@ -1,0 +1,33 @@
+[package]
+name = "mullvad-tray"
+version = "0.1.0"
+edition = "2024"
+description = "Ultra-lightweight Rust system tray frontend for Mullvad VPN on Linux"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/bairamau/mullvad-tray"
+readme = "README.md"
+keywords = ["mullvad", "vpn", "tray", "ksni", "linux"]
+categories = ["network-programming", "os::linux-apis"]
+
+[dependencies]
+hyper-util = { version = "0.1.22", features = ["tokio"] }
+ksni = "0.3.9"
+prost = "0.14.6"
+prost-types = "0.14.6"
+serde = { version = "1.0.230", features = ["derive"] }
+tokio = { version = "1.54.2", features = ["rt", "net", "macros", "sync", "time", "signal", "process"] }
+toml = "1.2"
+tonic = { version = "0.14.11", default-features = false, features = ["channel", "codegen"] }
+tonic-prost = "0.14.11"
+tower = { version = "0.5.3", features = ["util"] }
+zbus = { version = "5.19.0", default-features = false, features = ["tokio"] }
+
+[build-dependencies]
+tonic-prost-build = "0.14.11"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

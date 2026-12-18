@@ -1,0 +1,49 @@
+# Copy to ~/.config/mullvad-tray/config.toml (all fields are optional)
+
+# Unix domain socket exposed by mullvad-daemon
+socket_path = "/var/run/mullvad-vpn"
+
+# Desktop notifications for errors, leaks, and low account time
+notifications = true
+
+# Also notify on routine connect/disconnect transitions
+notify_state_changes = false
+
+# Warn when account has this many days or fewer remaining
+low_time_warning_days = 7
+
+# Show individual server hostnames inside City submenus
+show_individual_relays = true
+
+# Pinned locations shown under Location -> Favorites
+[[favorites]]
+label = "Warsaw (Owned)"
+country = "pl"
+city = "waw"
+
+[[favorites]]
+label = "Frankfurt"
+country = "de"
+city = "fra"
+
+# Quick-launch apps excluded from VPN via `mullvad-exclude`
+[[split_tunnel_apps]]
+label = "Steam"
+command = "steam"
+
+[[split_tunnel_apps]]
+label = "Discord"
+command = "discord"
+
+# Custom DNS presets under Settings -> DNS
+[[dns_presets]]
+label = "Cloudflare (1.1.1.1)"
+addresses = ["1.1.1.1", "2606:4700:4700::1111"]
+
+[[dns_presets]]
+label = "Cloudflare Malware Block (1.1.1.2)"
+addresses = ["1.1.1.2", "2606:4700:4700::1112"]
+
+[[dns_presets]]
+label = "Quad9 (9.9.9.9)"
+addresses = ["9.9.9.9", "2620:fe::fe"]
