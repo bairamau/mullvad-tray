@@ -70,6 +70,19 @@ impl AppState {
         )
     }
 
+    pub fn error_state(&self) -> Option<&pb::ErrorState> {
+        match self.tunnel_state.as_ref()?.state.as_ref()? {
+            tunnel_state::State::Error(e) => e.error_state.as_ref(),
+            _ => None,
+        }
+    }
+
+    /// Distinguishes distinct tunnel error causes and whether firewall blocking failed.
+    pub fn error_fingerprint(&self) -> Option<(i32, bool)> {
+        self.error_state()
+            .map(|e| (e.cause, e.blocking_error.is_some()))
+    }
+
     pub fn current_location(&self) -> Option<&GeoIpLocation> {
         match self.tunnel_state.as_ref()?.state.as_ref()? {
             tunnel_state::State::Connected(c) => c.relay_info.as_ref()?.location.as_ref(),
@@ -140,7 +153,14 @@ impl AppState {
                     .as_ref()
                     .map(format_error_cause)
                     .unwrap_or("Unknown error");
-                format!("✖ Error — {cause}")
+                if e.error_state
+                    .as_ref()
+                    .is_some_and(|es| es.blocking_error.is_some())
+                {
+                    format!("✖ Error — {cause} (failed to block traffic)")
+                } else {
+                    format!("✖ Error — {cause}")
+                }
             }
             None => "○ Disconnected".into(),
         }

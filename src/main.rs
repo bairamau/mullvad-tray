@@ -13,6 +13,7 @@ use client::{
 use config::{CliArgs, Config};
 use ksni::TrayMethods;
 use notify::Urgency;
+use proto::management_interface::error_state;
 use state::{AppState, TrayStatusKind};
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
@@ -55,6 +56,7 @@ async fn main() {
 
     let mut backoff = Duration::from_secs(1);
     let mut last_low_time_notice: Option<Instant> = None;
+    let mut active_error_notification: Option<u32> = None;
 
     'outer: loop {
         let mut rpc = match connect_rpc(&cfg.socket_path).await {
@@ -95,6 +97,13 @@ async fn main() {
         };
 
         maybe_notify_low_time(&cfg, &snapshot, &mut last_low_time_notice).await;
+        if matches!(
+            plan_tunnel_notification(&snapshot, false),
+            TunnelNotification::ClearError
+        ) && let Some(id) = active_error_notification.take()
+        {
+            notify::close(id).await;
+        }
         handle
             .update(|t| {
                 t.state = snapshot;
@@ -120,15 +129,31 @@ async fn main() {
                 msg = events.message() => {
                     match msg {
                         Ok(Some(daemon_ev)) => {
-                            let effect = handle
-                                .update(|t| apply_daemon_event(&mut t.state, daemon_ev))
-                                .await;
+                            let Some((effect, tunnel_notif)) = handle
+                                .update(|t| {
+                                    let eff = apply_daemon_event(&mut t.state, daemon_ev);
+                                    let notif = if cfg.notifications
+                                        && matches!(eff, EventEffect::TunnelStateChanged)
+                                    {
+                                        Some(plan_tunnel_notification(
+                                            &t.state,
+                                            cfg.notify_state_changes,
+                                        ))
+                                    } else {
+                                        None
+                                    };
+                                    (eff, notif)
+                                })
+                                .await
+                            else {
+                                break 'outer;
+                            };
 
                             match effect {
-                                Some(EventEffect::DeviceChanged) => {
+                                EventEffect::DeviceChanged => {
                                     let _ = cmd_tx.send(Command::RefreshAccountData);
                                 }
-                                Some(EventEffect::LeakDetected(info)) if cfg.notifications => {
+                                EventEffect::LeakDetected(info) if cfg.notifications => {
                                     notify::send(
                                         "Mullvad Potential Leak",
                                         &info,
@@ -136,8 +161,14 @@ async fn main() {
                                         Urgency::Critical,
                                     ).await;
                                 }
-                                Some(EventEffect::TunnelStateChanged(kind)) if cfg.notifications => {
-                                    handle_state_notification(&cfg, &handle, kind).await;
+                                EventEffect::TunnelStateChanged => {
+                                    if let Some(plan) = tunnel_notif {
+                                        apply_tunnel_notification(
+                                            plan,
+                                            &mut active_error_notification,
+                                        )
+                                        .await;
+                                    }
                                 }
                                 _ => {}
                             }
@@ -196,28 +227,95 @@ async fn main() {
         }
     }
 
+    if let Some(id) = active_error_notification.take() {
+        notify::close(id).await;
+    }
     handle.shutdown().await;
 }
 
-async fn handle_state_notification(
-    cfg: &Config,
-    handle: &ksni::Handle<MullvadTray>,
-    kind: TrayStatusKind,
-) {
-    let Some(headline) = handle.update(|t| t.state.status_headline()).await else {
-        return;
-    };
-    match kind {
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum TunnelNotification {
+    /// Dismiss any active error notification without showing a new popup.
+    ClearError,
+    /// Show (or replace) a tunnel error notification.
+    ShowError { body: String, urgency: Urgency },
+    /// Dismiss any active error notification and show a routine state-change notice.
+    ShowStateChange {
+        summary: &'static str,
+        body: String,
+        icon: &'static str,
+    },
+}
+
+fn plan_tunnel_notification(state: &AppState, notify_state_changes: bool) -> TunnelNotification {
+    match state.status_kind() {
         TrayStatusKind::Error => {
-            notify::send("Mullvad Tunnel Error", &headline, "dialog-error", Urgency::Critical).await;
+            let Some(err) = state.error_state() else {
+                return TunnelNotification::ClearError;
+            };
+            if err.blocking_error.is_some() {
+                TunnelNotification::ShowError {
+                    body: state.status_headline(),
+                    urgency: Urgency::Critical,
+                }
+            } else if err.cause == error_state::Cause::IsOffline as i32 {
+                // Expected transient state during sleep/wake or network switch:
+                // traffic is safely blocked and the daemon reconnects automatically.
+                TunnelNotification::ClearError
+            } else {
+                TunnelNotification::ShowError {
+                    body: state.status_headline(),
+                    urgency: Urgency::Normal,
+                }
+            }
         }
-        TrayStatusKind::Connected if cfg.notify_state_changes => {
-            notify::send("Mullvad Connected", &headline, "network-vpn", Urgency::Low).await;
+        TrayStatusKind::Connected if notify_state_changes => TunnelNotification::ShowStateChange {
+            summary: "Mullvad Connected",
+            body: state.status_headline(),
+            icon: "network-vpn",
+        },
+        TrayStatusKind::Disconnected | TrayStatusKind::Blocked if notify_state_changes => {
+            TunnelNotification::ShowStateChange {
+                summary: "Mullvad Disconnected",
+                body: state.status_headline(),
+                icon: "network-offline",
+            }
         }
-        TrayStatusKind::Disconnected | TrayStatusKind::Blocked if cfg.notify_state_changes => {
-            notify::send("Mullvad Disconnected", &headline, "network-offline", Urgency::Low).await;
+        _ => TunnelNotification::ClearError,
+    }
+}
+
+async fn apply_tunnel_notification(
+    plan: TunnelNotification,
+    active_error_notification: &mut Option<u32>,
+) {
+    match plan {
+        TunnelNotification::ClearError => {
+            if let Some(id) = active_error_notification.take() {
+                notify::close(id).await;
+            }
         }
-        _ => {}
+        TunnelNotification::ShowError { body, urgency } => {
+            let replaces_id = active_error_notification.unwrap_or(0);
+            *active_error_notification = notify::send_replacing(
+                replaces_id,
+                "Mullvad Tunnel Error",
+                &body,
+                "dialog-error",
+                urgency,
+            )
+            .await;
+        }
+        TunnelNotification::ShowStateChange {
+            summary,
+            body,
+            icon,
+        } => {
+            if let Some(id) = active_error_notification.take() {
+                notify::close(id).await;
+            }
+            notify::send(summary, &body, icon, Urgency::Low).await;
+        }
     }
 }
 
@@ -285,5 +383,89 @@ async fn run_status_once(cfg: &Config) -> i32 {
             eprintln!("failed to query daemon: {err}");
             1
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::proto::management_interface::{ErrorState, TunnelState, tunnel_state};
+
+    fn state_with_error(cause: error_state::Cause, blocking_failed: bool) -> AppState {
+        AppState {
+            daemon_connected: true,
+            tunnel_state: Some(TunnelState {
+                state: Some(tunnel_state::State::Error(tunnel_state::Error {
+                    error_state: Some(ErrorState {
+                        cause: cause as i32,
+                        blocking_error: blocking_failed
+                            .then(error_state::FirewallPolicyError::default),
+                        ..Default::default()
+                    }),
+                })),
+            }),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn suppresses_is_offline_notification_when_blocking_succeeded() {
+        let st = state_with_error(error_state::Cause::IsOffline, false);
+        assert_eq!(
+            plan_tunnel_notification(&st, false),
+            TunnelNotification::ClearError
+        );
+        assert_eq!(
+            plan_tunnel_notification(&st, true),
+            TunnelNotification::ClearError
+        );
+    }
+
+    #[test]
+    fn notifies_critically_when_blocking_failed_even_if_offline() {
+        let st = state_with_error(error_state::Cause::IsOffline, true);
+        assert_eq!(
+            plan_tunnel_notification(&st, false),
+            TunnelNotification::ShowError {
+                body: "✖ Error — Device is offline (failed to block traffic)".into(),
+                urgency: Urgency::Critical,
+            }
+        );
+    }
+
+    #[test]
+    fn non_blocking_tunnel_errors_use_normal_urgency() {
+        let st = state_with_error(error_state::Cause::AuthFailed, false);
+        assert_eq!(
+            plan_tunnel_notification(&st, false),
+            TunnelNotification::ShowError {
+                body: "✖ Error — Authentication failed".into(),
+                urgency: Urgency::Normal,
+            }
+        );
+    }
+
+    #[test]
+    fn recovery_clears_active_error_notification() {
+        let connected = AppState {
+            daemon_connected: true,
+            tunnel_state: Some(TunnelState {
+                state: Some(tunnel_state::State::Connected(
+                    tunnel_state::Connected::default(),
+                )),
+            }),
+            ..Default::default()
+        };
+        assert_eq!(
+            plan_tunnel_notification(&connected, false),
+            TunnelNotification::ClearError
+        );
+        assert!(matches!(
+            plan_tunnel_notification(&connected, true),
+            TunnelNotification::ShowStateChange {
+                summary: "Mullvad Connected",
+                ..
+            }
+        ));
     }
 }

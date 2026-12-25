@@ -151,13 +151,15 @@ pub fn apply_daemon_event(state: &mut AppState, event: pb::DaemonEvent) -> Event
     match ev {
         daemon_event::Event::TunnelState(ts) => {
             let prev = state.status_kind();
+            let prev_err = state.error_fingerprint();
             state.tunnel_state = Some(ts);
             if state.status_kind() != crate::state::TrayStatusKind::Connected {
                 state.leak_warning = None;
             }
             let next = state.status_kind();
-            if prev != next {
-                EventEffect::TunnelStateChanged(next)
+            let next_err = state.error_fingerprint();
+            if prev != next || prev_err != next_err {
+                EventEffect::TunnelStateChanged
             } else {
                 EventEffect::Updated
             }
@@ -196,7 +198,7 @@ pub fn apply_daemon_event(state: &mut AppState, event: pb::DaemonEvent) -> Event
 pub enum EventEffect {
     None,
     Updated,
-    TunnelStateChanged(crate::state::TrayStatusKind),
+    TunnelStateChanged,
     DeviceChanged,
     LeakDetected(String),
 }
@@ -451,4 +453,50 @@ fn open_url(url: &str, activation_token: Option<&str>) -> Result<(), String> {
 
 fn err_str(status: tonic::Status) -> String {
     format!("{}: {}", status.code(), status.message())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::proto::management_interface::{ErrorState, TunnelState, error_state, tunnel_state};
+
+    fn error_event(cause: error_state::Cause, blocking_failed: bool) -> pb::DaemonEvent {
+        pb::DaemonEvent {
+            event: Some(daemon_event::Event::TunnelState(TunnelState {
+                state: Some(tunnel_state::State::Error(tunnel_state::Error {
+                    error_state: Some(ErrorState {
+                        cause: cause as i32,
+                        blocking_error: blocking_failed
+                            .then(error_state::FirewallPolicyError::default),
+                        ..Default::default()
+                    }),
+                })),
+            })),
+        }
+    }
+
+    #[test]
+    fn emits_tunnel_state_changed_when_error_cause_changes() {
+        let mut st = AppState {
+            daemon_connected: true,
+            ..Default::default()
+        };
+
+        assert_eq!(
+            apply_daemon_event(&mut st, error_event(error_state::Cause::IsOffline, false)),
+            EventEffect::TunnelStateChanged
+        );
+        assert_eq!(
+            apply_daemon_event(&mut st, error_event(error_state::Cause::IsOffline, false)),
+            EventEffect::Updated
+        );
+        assert_eq!(
+            apply_daemon_event(&mut st, error_event(error_state::Cause::AuthFailed, false)),
+            EventEffect::TunnelStateChanged
+        );
+        assert_eq!(
+            apply_daemon_event(&mut st, error_event(error_state::Cause::AuthFailed, true)),
+            EventEffect::TunnelStateChanged
+        );
+    }
 }
